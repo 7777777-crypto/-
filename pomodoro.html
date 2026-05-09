@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>番茄钟</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap');
+
+  :root {
+    --bg: #0f0f0f;
+    --surface: #1a1a2e;
+    --work: #e94560;
+    --short-break: #4ecca3;
+    --long-break: #3498db;
+    --text: #eaeaea;
+    --muted: #888;
+    --ring-bg: #2a2a3e;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .container {
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2rem;
+  }
+
+  /* 模式切换 */
+  .modes {
+    display: flex;
+    gap: 4px;
+    background: var(--surface);
+    border-radius: 12px;
+    padding: 4px;
+  }
+  .mode-btn {
+    padding: 10px 22px;
+    border: none;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.25s;
+    font-family: inherit;
+  }
+  .mode-btn.active {
+    background: var(--work);
+    color: #fff;
+  }
+  .mode-btn:not(.active):hover {
+    color: var(--text);
+  }
+
+  /* 环形进度 */
+  .ring-wrapper {
+    position: relative;
+    width: 320px;
+    height: 320px;
+  }
+  svg {
+    transform: rotate(-90deg);
+    width: 320px;
+    height: 320px;
+  }
+  .ring-bg {
+    fill: none;
+    stroke: var(--ring-bg);
+    stroke-width: 10;
+  }
+  .ring-progress {
+    fill: none;
+    stroke: var(--work);
+    stroke-width: 10;
+    stroke-linecap: round;
+    transition: stroke-dashoffset 1s linear, stroke 0.4s;
+  }
+  .timer-display {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+  }
+  .time {
+    font-size: 76px;
+    font-weight: 700;
+    letter-spacing: -2px;
+    line-height: 1;
+  }
+  .label {
+    font-size: 15px;
+    color: var(--muted);
+    margin-top: 8px;
+    font-weight: 500;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+  }
+
+  /* 按钮 */
+  .controls {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+  .btn {
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    border: 2px solid var(--ring-bg);
+    background: var(--surface);
+    color: var(--text);
+    font-size: 20px;
+    cursor: pointer;
+    transition: all 0.2s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .btn:hover {
+    border-color: #555;
+    transform: scale(1.05);
+  }
+  .btn:active {
+    transform: scale(0.95);
+  }
+  .btn-main {
+    width: 64px;
+    height: 64px;
+    font-size: 24px;
+    background: var(--work);
+    border-color: var(--work);
+  }
+  .btn-main:hover {
+    filter: brightness(1.1);
+  }
+
+  /* 计数 */
+  .stats {
+    font-size: 14px;
+    color: var(--muted);
+  }
+  .stats span {
+    color: var(--text);
+    font-weight: 700;
+  }
+
+  /* 提示 */
+  .toast {
+    position: fixed;
+    top: 24px;
+    left: 50%;
+    transform: translateX(-50%) translateY(-120px);
+    background: var(--surface);
+    color: var(--text);
+    padding: 12px 28px;
+    border-radius: 10px;
+    font-weight: 600;
+    font-size: 15px;
+    border: 1px solid #333;
+    transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+    z-index: 10;
+    pointer-events: none;
+  }
+  .toast.show {
+    transform: translateX(-50%) translateY(0);
+  }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <!-- 模式切换 -->
+  <div class="modes">
+    <button class="mode-btn active" data-mode="work">🍅 专注</button>
+    <button class="mode-btn" data-mode="short-break">☕ 短休</button>
+    <button class="mode-btn" data-mode="long-break">🧘 长休</button>
+  </div>
+
+  <!-- 环形计时器 -->
+  <div class="ring-wrapper">
+    <svg viewBox="0 0 320 320">
+      <circle class="ring-bg" cx="160" cy="160" r="148"/>
+      <circle class="ring-progress" id="ring" cx="160" cy="160" r="148"
+              stroke-dasharray="930" stroke-dashoffset="0"/>
+    </svg>
+    <div class="timer-display">
+      <div class="time" id="time">25:00</div>
+      <div class="label" id="label">专注中</div>
+    </div>
+  </div>
+
+  <!-- 控制按钮 -->
+  <div class="controls">
+    <button class="btn" id="resetBtn" title="重置">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="1 4 1 10 7 10"/>
+        <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/>
+      </svg>
+    </button>
+    <button class="btn btn-main" id="startBtn" title="开始">
+      <svg id="playIcon" width="26" height="26" viewBox="0 0 24 24" fill="currentColor">
+        <polygon points="6,3 20,12 6,21"/>
+      </svg>
+      <svg id="pauseIcon" width="26" height="26" viewBox="0 0 24 24" fill="currentColor" style="display:none">
+        <rect x="4" y="3" width="6" height="18" rx="1"/>
+        <rect x="14" y="3" width="6" height="18" rx="1"/>
+      </svg>
+    </button>
+    <button class="btn" id="skipBtn" title="跳过">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <polygon points="5,4 15,12 5,20"/>
+        <line x1="19" y1="4" x2="19" y2="20"/>
+      </svg>
+    </button>
+  </div>
+
+  <!-- 统计 -->
+  <div class="stats">
+    今日完成 <span id="count">0</span> 个番茄
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+  const MODES = {
+    WORK: 'work',
+    SHORT_BREAK: 'short-break',
+    LONG_BREAK: 'long-break',
+  };
+
+  const CONFIG = {
+    [MODES.WORK]:        { duration: 25 * 60, label: '专注中',   color: 'var(--work)',        nextLabel: '🍅 番茄完成！休息一下吧', notify: '休息一下吧！' },
+    [MODES.SHORT_BREAK]: { duration:  5 * 60, label: '小憩一下', color: 'var(--short-break)', nextLabel: '⏰ 时间到！',               notify: '休息结束，继续工作！' },
+    [MODES.LONG_BREAK]:  { duration: 15 * 60, label: '好好休息', color: 'var(--long-break)',  nextLabel: '⏰ 时间到！',               notify: '休息结束，继续工作！' },
+  };
+
+  const CIRCUMFERENCE = 2 * Math.PI * 148;
+
+  let mode = MODES.WORK;
+  let remaining = CONFIG[mode].duration;
+  let intervalId = null;
+  let endTime = null;
+  let sessionCount = 0;
+
+  const $time = document.getElementById('time');
+  const $label = document.getElementById('label');
+  const $ring = document.getElementById('ring');
+  const $count = document.getElementById('count');
+  const $startBtn = document.getElementById('startBtn');
+  const $playIcon = document.getElementById('playIcon');
+  const $pauseIcon = document.getElementById('pauseIcon');
+  const $toast = document.getElementById('toast');
+  const modeBtns = [...document.querySelectorAll('.mode-btn')];
+
+  let audioCtx = null;
+
+  function fmt(secs) {
+    const m = Math.floor(secs / 60);
+    const s = secs % 60;
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  }
+
+  function showPlayIcon() {
+    $playIcon.style.display = '';
+    $pauseIcon.style.display = 'none';
+  }
+
+  function showPauseIcon() {
+    $playIcon.style.display = 'none';
+    $pauseIcon.style.display = '';
+  }
+
+  function stopTimer() {
+    if (intervalId) { clearInterval(intervalId); intervalId = null; }
+    endTime = null;
+  }
+
+  function isRunning() {
+    return intervalId !== null;
+  }
+
+  function updateDisplay() {
+    $time.textContent = fmt(remaining);
+    $ring.style.strokeDashoffset = CIRCUMFERENCE * (1 - remaining / CONFIG[mode].duration);
+    document.title = `${fmt(remaining)} — 番茄钟`;
+  }
+
+  function applyModeStyle() {
+    const cfg = CONFIG[mode];
+    $ring.style.stroke = cfg.color;
+    $label.textContent = cfg.label;
+    $startBtn.style.background = cfg.color;
+    $startBtn.style.borderColor = cfg.color;
+    modeBtns.forEach(b => b.classList.toggle('active', b.dataset.mode === mode));
+  }
+
+  function switchMode(newMode) {
+    if (newMode === mode) return;
+    mode = newMode;
+    remaining = CONFIG[mode].duration;
+    stopTimer();
+    showPlayIcon();
+    applyModeStyle();
+    updateDisplay();
+  }
+
+  function tick() {
+    if (endTime === null) return;
+    const now = Date.now();
+    if (now >= endTime) {
+      remaining = 0;
+      updateDisplay();
+      finish();
+      return;
+    }
+    remaining = Math.ceil((endTime - now) / 1000);
+    updateDisplay();
+  }
+
+  function finish() {
+    stopTimer();
+    showPlayIcon();
+
+    playSound();
+
+    if (Notification.permission === 'granted') {
+      new Notification('番茄钟', { body: CONFIG[mode].notify, icon: '🍅' });
+    }
+
+    if (mode === MODES.WORK) {
+      sessionCount++;
+      $count.textContent = sessionCount;
+    }
+
+    showToast(CONFIG[mode].nextLabel);
+
+    const nextMode = (mode === MODES.WORK)
+      ? ((sessionCount > 0 && sessionCount % 4 === 0) ? MODES.LONG_BREAK : MODES.SHORT_BREAK)
+      : MODES.WORK;
+    switchMode(nextMode);
+    start();
+  }
+
+  function playSound() {
+    try {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const notes = [523.25, 659.25, 783.99];
+      notes.forEach((freq, i) => {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = freq;
+        const t = audioCtx.currentTime + i * 0.15;
+        gain.gain.setValueAtTime(0.3, t);
+        gain.gain.exponentialRampToValueAtTime(0.01, t + 0.4);
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        osc.start(t);
+        osc.stop(t + 0.4);
+      });
+    } catch (_) {}
+  }
+
+  function start() {
+    endTime = Date.now() + remaining * 1000;
+    intervalId = setInterval(tick, 200);
+    showPauseIcon();
+  }
+
+  function pause() {
+    stopTimer();
+    showPlayIcon();
+  }
+
+  function toggle() {
+    isRunning() ? pause() : start();
+  }
+
+  function reset() {
+    remaining = CONFIG[mode].duration;
+    stopTimer();
+    showPlayIcon();
+    updateDisplay();
+  }
+
+  function skip() {
+    remaining = 0;
+    updateDisplay();
+    finish();
+  }
+
+  let toastTimer;
+  function showToast(msg) {
+    $toast.textContent = msg;
+    $toast.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => $toast.classList.remove('show'), 2500);
+  }
+
+  $startBtn.addEventListener('click', toggle);
+  document.getElementById('resetBtn').addEventListener('click', reset);
+  document.getElementById('skipBtn').addEventListener('click', skip);
+  modeBtns.forEach(b => b.addEventListener('click', () => switchMode(b.dataset.mode)));
+
+  document.addEventListener('keydown', e => {
+    if (e.target.tagName === 'INPUT') return;
+    switch (e.code) {
+      case 'Space': e.preventDefault(); toggle(); break;
+      case 'Digit1': switchMode(MODES.WORK); break;
+      case 'Digit2': switchMode(MODES.SHORT_BREAK); break;
+      case 'Digit3': switchMode(MODES.LONG_BREAK); break;
+      case 'KeyR': reset(); break;
+      case 'KeyS': skip(); break;
+    }
+  });
+
+  if ('Notification' in window && Notification.permission === 'default') {
+    document.addEventListener('click', () => Notification.requestPermission(), { once: true });
+  }
+
+  updateDisplay();
+  applyModeStyle();
+</script>
+</body>
+</html>
